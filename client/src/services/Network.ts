@@ -3,10 +3,10 @@ import { IComputer, IOfficeState, IPlayer, IWhiteboard } from '../../../types/IO
 import { Message } from '../../../types/Messages'
 import { IRoomData, RoomType } from '../../../types/Rooms'
 import { ItemType } from '../../../types/Items'
-import WebRTC from '../web/WebRTC'
+import WebRTC, { peerIdForSession } from '../web/WebRTC'
 import { phaserEvents, Event } from '../events/EventCenter'
 import store from '../stores'
-import { setSessionId, setPlayerNameMap, removePlayerNameMap } from '../stores/UserStore'
+import { setSessionId, setPlayerNameMap, removePlayerNameMap, setVideoConnected } from '../stores/UserStore'
 import {
   setLobbyJoined,
   setJoinedRoomData,
@@ -108,7 +108,17 @@ export default class Network {
     this.lobby.leave()
     this.mySessionId = this.room.sessionId
     store.dispatch(setSessionId(this.room.sessionId))
-    this.webRTC = new WebRTC(this.mySessionId, this)
+    this.webRTC?.destroy()
+    const webRTC = new WebRTC(this.mySessionId, this)
+    this.webRTC = webRTC
+    this.room.onLeave(() => {
+      webRTC.destroy()
+      if (this.webRTC === webRTC) {
+        this.webRTC = undefined
+        this.room = undefined
+        store.dispatch(setVideoConnected(false))
+      }
+    })
 
     // new instance added to the players MapSchema
     this.room.state.players.onAdd((player: IPlayer, key: string) => {
@@ -211,6 +221,19 @@ export default class Network {
     context?: any
   ) {
     phaserEvents.on(Event.ITEM_USER_REMOVED, callback, context)
+  }
+
+  getIncomingCallPlayer(peerId: string) {
+    const players = this.room?.state.players
+    if (!players) return
+
+    let caller: { id: string; name: string } | undefined
+    for (const [id, player] of players.entries()) {
+      if (id === this.mySessionId || peerIdForSession(id) !== peerId) continue
+      if (caller) return // Ambiguous PeerJS ID.
+      caller = { id, name: player.name }
+    }
+    return caller?.name ? caller : undefined
   }
 
   // method to register event listener and call back function when a player joined

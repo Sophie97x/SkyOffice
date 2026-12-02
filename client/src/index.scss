@@ -49,6 +49,34 @@ body {
   right: 10px;
 }
 
+.call-requests {
+  position: absolute;
+  top: 205px;
+  right: 10px;
+  z-index: 1;
+  display: grid;
+  gap: 5px;
+  max-width: min(300px, calc(100% - 20px));
+  max-height: calc(100% - 215px);
+  overflow: auto;
+}
+
+.call-requests > div {
+  padding: 8px;
+  background: white;
+  color: #222;
+  border: 1px solid #222;
+}
+
+.call-requests p {
+  margin: 0 0 6px;
+  overflow-wrap: anywhere;
+}
+
+.call-requests button + button {
+  margin-left: 5px;
+}
+
 * {
   &:hover {
     &::-webkit-scrollbar-thumb {
