@@ -1,4 +1,6 @@
+const assert = require('node:assert/strict')
 const { spawn } = require('node:child_process')
+const { EventEmitter } = require('node:events')
 const fs = require('node:fs')
 const vm = require('node:vm')
 const ts = require('typescript')
@@ -50,6 +52,80 @@ function checkPlayerUpdateListenerCallbacks() {
   callbacks.get('videoConnected')(false)
   if (consumer.readyToConnect || consumer.videoConnected) throw new Error('consumer lost false readiness flags')
   console.log('PASS actual listener callbacks forward true/false readiness flags to the actual player consumer')
+}
+
+function checkIncomingCallConsent() {
+  class Element extends EventEmitter {
+    children = []
+    append(...children) {
+      this.children.push(...children)
+      for (const child of children) child.parent = this
+    }
+    addEventListener(event, handler) { this.on(event, handler) }
+    remove() {
+      if (this.parent) this.parent.children = this.parent.children.filter(child => child !== this)
+    }
+  }
+  class MediaCall extends EventEmitter {
+    constructor(peer) { super(); this.peer = peer }
+    answers = []
+    answer(stream) { this.answers.push(stream) }
+    close() { this.closed = true; this.emit('close') }
+  }
+  class TestPeer extends EventEmitter {
+    destroy() { this.destroyed = true }
+  }
+  const selectors = new Map(
+    ['.call-requests', '.video-grid', '.button-grid'].map(selector => [selector, new Element()])
+  )
+  const source = fs.readFileSync(path.join(root, 'client/src/web/WebRTC.ts'), 'utf8')
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ESNext },
+  }).outputText
+  const exports = {}
+  vm.runInNewContext(compiled, {
+    exports,
+    require: name => name === 'peerjs' ? { default: TestPeer } : {},
+    document: {
+      querySelector: selector => selectors.get(selector),
+      createElement: () => new Element(),
+    },
+    window: { setTimeout, clearTimeout },
+    console: { log() {} },
+  })
+  let player = { id: 'guest', name: 'Guest' }
+  const webRTC = new exports.default('local', {
+    getIncomingCallPlayer: peer => peer === 'guest' ? player : undefined,
+  })
+  const stream = { getTracks: () => [] }
+  webRTC.myStream = stream
+  const requests = selectors.get('.call-requests')
+
+  const accepted = new MediaCall('guest')
+  webRTC.myPeer.emit('call', accepted)
+  assert.equal(accepted.answers.length, 0)
+  assert.equal(requests.children.length, 1)
+  requests.children[0].children.find(button => button.textContent === 'Accept').emit('click')
+  assert.deepEqual(accepted.answers, [stream])
+  assert.equal(requests.children.length, 0)
+  webRTC.deleteOnCalledVideoStream('guest')
+  assert.equal(accepted.closed, true)
+
+  const declined = new MediaCall('guest')
+  webRTC.myPeer.emit('call', declined)
+  requests.children[0].children.find(button => button.textContent === 'Decline').emit('click')
+  assert.equal(declined.closed, true)
+  assert.equal(declined.answers.length, 0)
+  assert.equal(requests.children.length, 0)
+
+  const departed = new MediaCall('guest')
+  webRTC.myPeer.emit('call', departed)
+  player = undefined
+  requests.children[0].children.find(button => button.textContent === 'Accept').emit('click')
+  assert.equal(departed.closed, true)
+  assert.equal(departed.answers.length, 0)
+  webRTC.destroy()
+  console.log('PASS media consent: Accept shares the active stream, while Decline and departed callers receive none')
 }
 
 function freePort() {
@@ -158,6 +234,7 @@ async function checkAuthenticatedLifecycle() {
 
 ;(async () => {
   checkPlayerUpdateListenerCallbacks()
+  checkIncomingCallConsent()
   await checkMonitorDisabled()
   await checkAuthenticatedLifecycle()
 })().catch(() => { console.error('Security smoke test failed; inspect the last lifecycle step locally.'); process.exitCode = 1 })
