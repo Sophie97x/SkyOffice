@@ -1,0 +1,25 @@
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directories:
+      - "/"
+      - "/client"
+      - "/types"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 3
+    groups:
+      compatible-updates:
+        update-types:
+          - "minor"
+          - "patch"
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 3
+    groups:
+      compatible-updates:
+        update-types:
+          - "minor"
+          - "patch"
