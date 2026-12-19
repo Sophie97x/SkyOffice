@@ -45,6 +45,9 @@
     "@colyseus/ws-transport": "0.15.3"
   },
   "resolutions": {
+    "**/file-entry-cache/flat-cache": "4.0.1",
+    "ts-node-dev/rimraf": "file:./compat/ts-node-dev-cleanup",
+    "semver": "7.8.6",
     "@colyseus/core/nanoid": "file:./compat/colyseus-id",
     "@colyseus/core/ws": "7.5.14",
     "@colyseus/ws-transport/ws": "8.23.0",
